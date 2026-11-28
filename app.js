@@ -1,5 +1,5 @@
 // ВСТАВЬТЕ СЮДА ССЫЛКУ НА ВАШУ БАЗУ FIREBASE (без слэша в конце)
-const DB_URL = 'https://dnd-cards-12345-default-rtdb.europe-west1.firebasedatabase.app'.replace(/\/$/, '');
+const DB_URL = 'https://zelenii-orb-default-rtdb.europe-west1.firebasedatabase.app'.replace(/\/$/, '');
 
 function makeKey(str) {
     return Array.from(new TextEncoder().encode((str || '').toLowerCase().trim()))
