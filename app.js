@@ -152,6 +152,7 @@ style.innerHTML = `
     .item-tag {
         display: flex;
         align-items: center;
+        justify-content: center;
         background: rgba(76, 175, 80, 0.2);
         color: #4caf50;
         border: 1px solid #4caf50;
@@ -248,8 +249,9 @@ function collectCardData(card) {
     card.querySelectorAll('.abilities-container .ability-row').forEach(row => {
         const abInput = row.querySelector('.ability-input');
         if (abInput) {
+            const abName = abInput.classList.contains('item-tag') ? abInput.getAttribute('data-name') : abInput.value.trim();
             abilities.push({
-                name: abInput.value.trim(),
+                name: abName,
                 s: row.querySelector('.ability-s').value,
                 en: row.querySelector('.ability-en').value,
                 status: row.querySelector('.status-cube').getAttribute('data-status') || ''
@@ -262,8 +264,9 @@ function collectCardData(card) {
     card.querySelectorAll('.skills-list-container .skill-row').forEach(row => {
         const skInput = row.querySelector('.skill-input');
         if (skInput) {
+            const skName = skInput.classList.contains('item-tag') ? skInput.getAttribute('data-name') : skInput.value.trim();
             skills.push({
-                name: skInput.value.trim(),
+                name: skName,
                 har: row.querySelector('.skill-har').value,
                 status: row.querySelector('.status-cube').getAttribute('data-status') || ''
             });
@@ -284,7 +287,10 @@ function collectCardData(card) {
     const equipment = [];
     card.querySelectorAll('.equipment-list-container .equipment-row').forEach(row => {
         const eqInput = row.querySelector('.equipment-input');
-        if (eqInput) equipment.push(eqInput.value.trim());
+        if (eqInput) {
+            const eqName = eqInput.classList.contains('item-tag') ? eqInput.getAttribute('data-name') : eqInput.value.trim();
+            equipment.push(eqName);
+        }
     });
     data.equipment = equipment;
 
@@ -397,12 +403,17 @@ addItemBtn.onclick = async () => {
 window.editItemTag = (el) => {
     const name = el.getAttribute('data-name');
     const card = el.closest('div[data-char-id]');
+    
+    let inputClass = 'inventory-input ability-input';
+    if (el.classList.contains('skill-input')) inputClass = 'skill-input ability-input';
+    if (el.classList.contains('equipment-input')) inputClass = 'equipment-input ability-input';
+    if (el.classList.contains('ability-input')) inputClass = 'ability-input';
 
     const input = document.createElement('input');
     input.type = 'text';
-    input.className = 'inventory-input ability-input';
+    input.className = inputClass;
     input.value = name;
-    input.placeholder = 'Предмет...';
+    input.placeholder = 'Название...';
 
     el.replaceWith(input);
     input.focus();
@@ -478,13 +489,26 @@ function attachFieldSaveHandler(element) {
         const card = element.closest('div[data-char-id]');
         await saveCard(card);
 
-        if (element.classList.contains('inventory-input')) {
+        // Если это поле инвентаря, способности, навыка или экипировки — перерисовываем карточку
+        if (element.classList.contains('inventory-input') || 
+            element.classList.contains('ability-input') || 
+            element.classList.contains('skill-input') || 
+            element.classList.contains('equipment-input')) {
             await loadData();
         } else {
             element.style.borderColor = '#4caf50';
             setTimeout(() => { element.style.borderColor = '#555'; }, 500);
         }
     });
+}
+
+// Вспомогательная функция: рисует либо input, либо зелёную плашку
+function renderItemOrInput(name, itemInDB, inputClass, placeholder) {
+    if (itemInDB) {
+        return `<div class="item-tag ${inputClass}" data-tooltip="${escapeHtml(itemInDB.description)}" title="${escapeHtml(itemInDB.description)}" data-name="${escapeHtml(name)}" onclick="editItemTag(this)">${escapeHtml(name)}</div>`;
+    } else {
+        return `<input type="text" class="${inputClass}" value="${escapeHtml(name || '')}" placeholder="${placeholder}">`;
+    }
 }
 
 function createCardHTML(char, showMaster, canDelete) {
@@ -501,10 +525,14 @@ function createCardHTML(char, showMaster, canDelete) {
             const s = typeof ab === 'object' ? (ab.s || 0) : 0;
             const en = typeof ab === 'object' ? (ab.en || 0) : 0;
             const status = typeof ab === 'object' ? (ab.status || '') : '';
+            
+            const itemInDB = globalItemsDB.find(i => i.name.toLowerCase() === (name || '').toLowerCase());
+            const nameHtml = renderItemOrInput(name, itemInDB, 'ability-input', 'Название...');
+
             abilitiesHtml += `
                 <div class="ability-row">
                     <div class="status-cube" data-status="${escapeHtml(status)}">${escapeHtml(status)}</div>
-                    <input type="text" class="ability-input" value="${escapeHtml(name || '')}" placeholder="Название...">
+                    ${nameHtml}
                     <input type="number" class="ability-s mini-stat" value="${escapeHtml(s)}" placeholder="С" title="С">
                     <input type="number" class="ability-en mini-stat" value="${escapeHtml(en)}" placeholder="ЕН" title="ЕН">
                 </div>
@@ -519,10 +547,14 @@ function createCardHTML(char, showMaster, canDelete) {
             const name = typeof sk === 'object' ? sk.name : sk;
             const har = typeof sk === 'object' ? (sk.har || 0) : 0;
             const status = typeof sk === 'object' ? (sk.status || '') : '';
+            
+            const itemInDB = globalItemsDB.find(i => i.name.toLowerCase() === (name || '').toLowerCase());
+            const nameHtml = renderItemOrInput(name, itemInDB, 'skill-input', 'Название...');
+
             skillsHtml += `
                 <div class="ability-row skill-row">
                     <div class="status-cube" data-status="${escapeHtml(status)}">${escapeHtml(status)}</div>
-                    <input type="text" class="skill-input" value="${escapeHtml(name || '')}" placeholder="Название...">
+                    ${nameHtml}
                     <input type="number" class="skill-har mini-stat" value="${escapeHtml(har)}" placeholder="ХАР" title="ХАР">
                 </div>
             `;
@@ -536,22 +568,14 @@ function createCardHTML(char, showMaster, canDelete) {
         const name = typeof item === 'object' ? item.name : item;
         const count = typeof item === 'object' ? (item.count || 1) : 1;
         const itemInDB = globalItemsDB.find(i => i.name.toLowerCase() === (name || '').toLowerCase());
+        const nameHtml = renderItemOrInput(name, itemInDB, 'inventory-input', 'Предмет...');
 
-        if (itemInDB) {
-            inventoryHtml += `
-                <div class="ability-row inventory-row">
-                    <div class="item-tag" data-tooltip="${escapeHtml(itemInDB.description)}" title="${escapeHtml(itemInDB.description)}" data-name="${escapeHtml(name)}" onclick="editItemTag(this)">${escapeHtml(name)}</div>
-                    <input type="number" class="inventory-count mini-stat" value="${escapeHtml(count)}" placeholder="Кол-во">
-                </div>
-            `;
-        } else {
-            inventoryHtml += `
-                <div class="ability-row inventory-row">
-                    <input type="text" class="inventory-input ability-input" value="${escapeHtml(name || '')}" placeholder="Предмет...">
-                    <input type="number" class="inventory-count mini-stat" value="${escapeHtml(count)}" placeholder="Кол-во">
-                </div>
-            `;
-        }
+        inventoryHtml += `
+            <div class="ability-row inventory-row">
+                ${nameHtml}
+                <input type="number" class="inventory-count mini-stat" value="${escapeHtml(count)}" placeholder="Кол-во">
+            </div>
+        `;
     });
     const inventoryCount = inventory.length;
 
@@ -562,10 +586,14 @@ function createCardHTML(char, showMaster, canDelete) {
         if (index === 0) handIcon = '<span class="hand-label" title="Левая рука">✋</span>';
         if (index === 1) handIcon = '<span class="hand-label" title="Правая рука">🤚</span>';
 
+        const itemInDB = globalItemsDB.find(i => i.name.toLowerCase() === (item || '').toLowerCase());
+        const placeholder = index === 0 ? 'Левая рука...' : index === 1 ? 'Правая рука...' : 'Снаряжение...';
+        const itemHtml = renderItemOrInput(item, itemInDB, 'equipment-input', placeholder);
+
         equipmentHtml += `
             <div class="ability-row equipment-row">
                 ${handIcon}
-                <input type="text" class="equipment-input ability-input" value="${escapeHtml(item || '')}" placeholder="${index === 0 ? 'Левая рука...' : index === 1 ? 'Правая рука...' : 'Снаряжение...'}">
+                ${itemHtml}
             </div>
         `;
     });
