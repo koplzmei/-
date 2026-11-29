@@ -64,12 +64,13 @@ style.innerHTML = `
     .column-header span { color: #aaa; font-size: 14px; }
     
     .ability-row { display: flex; gap: 5px; align-items: center; margin-bottom: 8px; position: relative; }
-    .ability-input { 
+    
+    .ability-input, .skill-input, .inventory-input, .equipment-input { 
         background: #1e1e24; color: #fff; border: 1px solid #555; padding: 4px 6px; 
         border-radius: 4px; font-size: 14px; outline: none; width: 130px; 
-        transition: 0.2s; height: 30px;
+        transition: 0.2s; height: 30px; box-sizing: border-box;
     }
-    .ability-input:focus { border-color: #4caf50; }
+    .ability-input:focus, .skill-input:focus, .inventory-input:focus, .equipment-input:focus { border-color: #4caf50; }
     
     .mini-stat { 
         background: #1e1e24; color: #fff; border: 1px solid #555; 
@@ -247,7 +248,7 @@ function collectCardData(card) {
 
     const abilities = [];
     card.querySelectorAll('.abilities-container .ability-row').forEach(row => {
-        const abInput = row.querySelector('.ability-input');
+        const abInput = row.querySelector('.ability-input, .item-tag');
         if (abInput) {
             const abName = abInput.classList.contains('item-tag') ? abInput.getAttribute('data-name') : abInput.value.trim();
             abilities.push({
@@ -262,7 +263,7 @@ function collectCardData(card) {
 
     const skills = [];
     card.querySelectorAll('.skills-list-container .skill-row').forEach(row => {
-        const skInput = row.querySelector('.skill-input');
+        const skInput = row.querySelector('.skill-input, .item-tag');
         if (skInput) {
             const skName = skInput.classList.contains('item-tag') ? skInput.getAttribute('data-name') : skInput.value.trim();
             skills.push({
@@ -276,17 +277,18 @@ function collectCardData(card) {
 
     const inventory = [];
     card.querySelectorAll('.inventory-list-container .inventory-row').forEach(row => {
-        const inp = row.querySelector('.inventory-input');
-        const tag = row.querySelector('.item-tag');
+        const inp = row.querySelector('.inventory-input, .item-tag');
         const count = row.querySelector('.inventory-count');
-        if (inp) inventory.push({ name: inp.value.trim(), count: count ? count.value : 1 });
-        else if (tag) inventory.push({ name: tag.getAttribute('data-name') || tag.textContent.trim(), count: count ? count.value : 1 });
+        if (inp) {
+            const name = inp.classList.contains('item-tag') ? inp.getAttribute('data-name') : inp.value.trim();
+            inventory.push({ name: name, count: count ? count.value : 1 });
+        }
     });
     data.inventory = inventory;
 
     const equipment = [];
     card.querySelectorAll('.equipment-list-container .equipment-row').forEach(row => {
-        const eqInput = row.querySelector('.equipment-input');
+        const eqInput = row.querySelector('.equipment-input, .item-tag');
         if (eqInput) {
             const eqName = eqInput.classList.contains('item-tag') ? eqInput.getAttribute('data-name') : eqInput.value.trim();
             equipment.push(eqName);
@@ -299,12 +301,28 @@ function collectCardData(card) {
 
 async function saveCard(card, extraData = {}) {
     const id = card.getAttribute('data-char-id');
-    const payload = { ...collectCardData(card), ...extraData };
-    await fetch(`${DB_URL}/characters/${id}.json`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-    });
+    if (!id) return;
+
+    // Защита от спама
+    if (card.dataset.isSaving === 'true') return;
+    card.dataset.isSaving = 'true';
+
+    try {
+        const payload = { ...collectCardData(card), ...extraData };
+        
+        await fetch(`${DB_URL}/characters/${id}.json`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+    } catch (err) {
+        console.error('Ошибка сохранения:', err);
+        card.style.borderLeft = '5px solid #ff4d4d';
+        setTimeout(() => { card.style.borderLeft = '5px solid #4caf50'; }, 1000);
+    } finally {
+        // Освобождаем через 1 секунду
+        setTimeout(() => { card.dataset.isSaving = 'false'; }, 1000);
+    }
 }
 
 modalCloseBtn.onclick = () => {
@@ -404,6 +422,7 @@ window.editItemTag = (el) => {
     const name = el.getAttribute('data-name');
     const card = el.closest('div[data-char-id]');
     
+    // Определяем, к какому типу относится плашка, чтобы вернуть правильный класс
     let inputClass = 'inventory-input ability-input';
     if (el.classList.contains('skill-input')) inputClass = 'skill-input ability-input';
     if (el.classList.contains('equipment-input')) inputClass = 'equipment-input ability-input';
@@ -481,23 +500,35 @@ function attachStatusCubeHandler(cube) {
 }
 
 function attachFieldSaveHandler(element) {
+    // Сохранение при нажатии Enter
     element.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); element.blur(); }
     });
 
-    element.addEventListener('blur', async () => {
+    // Автосохранение при вводе текста
+    element.addEventListener('input', debounce(async () => {
         const card = element.closest('div[data-char-id]');
+        if (!card) return;
+
         await saveCard(card);
 
-        // Если это поле инвентаря, способности, навыка или экипировки — перерисовываем карточку
+        element.style.borderColor = '#4caf50';
+        setTimeout(() => { element.style.borderColor = '#555'; }, 500);
+    }, 800));
+
+    // Сохранение при убирании фокуса
+    element.addEventListener('blur', async () => {
+        const card = element.closest('div[data-char-id]');
+        if (!card) return;
+
+        await saveCard(card);
+
+        // Перерисовываем карточку для плашек
         if (element.classList.contains('inventory-input') || 
             element.classList.contains('ability-input') || 
             element.classList.contains('skill-input') || 
             element.classList.contains('equipment-input')) {
             await loadData();
-        } else {
-            element.style.borderColor = '#4caf50';
-            setTimeout(() => { element.style.borderColor = '#555'; }, 500);
         }
     });
 }
