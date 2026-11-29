@@ -303,8 +303,14 @@ async function saveCard(card, extraData = {}) {
     const id = card.getAttribute('data-char-id');
     if (!id) return;
 
-    // Защита от спама
-    if (card.dataset.isSaving === 'true') return;
+    // Блокировка от одновременных запросов
+    if (card.dataset.isSaving === 'true') {
+        while (card.dataset.isSaving === 'true') {
+            await new Promise(r => setTimeout(r, 50));
+        }
+        return;
+    }
+
     card.dataset.isSaving = 'true';
 
     try {
@@ -320,8 +326,7 @@ async function saveCard(card, extraData = {}) {
         card.style.borderLeft = '5px solid #ff4d4d';
         setTimeout(() => { card.style.borderLeft = '5px solid #4caf50'; }, 1000);
     } finally {
-        // Освобождаем через 1 секунду
-        setTimeout(() => { card.dataset.isSaving = 'false'; }, 1000);
+        card.dataset.isSaving = 'false';
     }
 }
 
@@ -422,7 +427,6 @@ window.editItemTag = (el) => {
     const name = el.getAttribute('data-name');
     const card = el.closest('div[data-char-id]');
     
-    // Определяем, к какому типу относится плашка, чтобы вернуть правильный класс
     let inputClass = 'inventory-input ability-input';
     if (el.classList.contains('skill-input')) inputClass = 'skill-input ability-input';
     if (el.classList.contains('equipment-input')) inputClass = 'equipment-input ability-input';
@@ -500,40 +504,44 @@ function attachStatusCubeHandler(cube) {
 }
 
 function attachFieldSaveHandler(element) {
-    // Сохранение при нажатии Enter
+    // Сохранение по Enter
     element.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); element.blur(); }
     });
 
-    // Автосохранение при вводе текста
+    // Автосохранение (с задержкой 1 секунда после последнего нажатия)
     element.addEventListener('input', debounce(async () => {
         const card = element.closest('div[data-char-id]');
         if (!card) return;
 
         await saveCard(card);
 
+        // Визуальный отклик
         element.style.borderColor = '#4caf50';
         setTimeout(() => { element.style.borderColor = '#555'; }, 500);
-    }, 800));
+    }, 1000));
 
-    // Сохранение при убирании фокуса
+    // Сохранение и перерисовка при клике в другое место
     element.addEventListener('blur', async () => {
         const card = element.closest('div[data-char-id]');
         if (!card) return;
 
         await saveCard(card);
 
-        // Перерисовываем карточку для плашек
+        // Перерисовка только для полей с базой предметов (чтобы включить плашку)
         if (element.classList.contains('inventory-input') || 
             element.classList.contains('ability-input') || 
             element.classList.contains('skill-input') || 
             element.classList.contains('equipment-input')) {
-            await loadData();
+            
+            // Небольшая задержка, чтобы Firebase успела обновить данные перед загрузкой
+            setTimeout(async () => {
+                await loadData();
+            }, 150);
         }
     });
 }
 
-// Вспомогательная функция: рисует либо input, либо зелёную плашку
 function renderItemOrInput(name, itemInDB, inputClass, placeholder) {
     if (itemInDB) {
         return `<div class="item-tag ${inputClass}" data-tooltip="${escapeHtml(itemInDB.description)}" title="${escapeHtml(itemInDB.description)}" data-name="${escapeHtml(name)}" onclick="editItemTag(this)">${escapeHtml(name)}</div>`;
