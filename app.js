@@ -281,7 +281,9 @@ function collectCardData(card) {
         const count = row.querySelector('.inventory-count');
         if (inp) {
             const name = inp.classList.contains('item-tag') ? inp.getAttribute('data-name') : inp.value.trim();
-            inventory.push({ name: name, count: count ? count.value : 1 });
+            // Сохраняем статус рюкзака
+            const backpackStatus = row.querySelector('.status-cube')?.getAttribute('data-status') || '';
+            inventory.push({ name: name, count: count ? count.value : 1, status: backpackStatus });
         }
     });
     data.inventory = inventory;
@@ -303,7 +305,6 @@ async function saveCard(card, extraData = {}) {
     const id = card.getAttribute('data-char-id');
     if (!id) return;
 
-    // Блокировка от одновременных запросов
     if (card.dataset.isSaving === 'true') {
         while (card.dataset.isSaving === 'true') {
             await new Promise(r => setTimeout(r, 50));
@@ -503,38 +504,48 @@ function attachStatusCubeHandler(cube) {
     });
 }
 
+// --- НОВАЯ МЕХАНИКА РЮКЗАКА ---
+const backpackStatuses = ['', '🎒'];
+
+function attachBackpackCubeHandler(cube) {
+    cube.addEventListener('click', async () => {
+        const curStat = cube.getAttribute('data-status') || '';
+        const curIdx = backpackStatuses.indexOf(curStat);
+        const nxtIdx = (curIdx + 1) % backpackStatuses.length;
+        cube.setAttribute('data-status', backpackStatuses[nxtIdx]);
+        cube.textContent = backpackStatuses[nxtIdx];
+        const card = cube.closest('div[data-char-id]');
+        if (card) await saveCard(card);
+    });
+}
+// ------------------------------
+
 function attachFieldSaveHandler(element) {
-    // Сохранение по Enter
     element.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); element.blur(); }
     });
 
-    // Автосохранение (с задержкой 1 секунда после последнего нажатия)
     element.addEventListener('input', debounce(async () => {
         const card = element.closest('div[data-char-id]');
         if (!card) return;
 
         await saveCard(card);
 
-        // Визуальный отклик
         element.style.borderColor = '#4caf50';
         setTimeout(() => { element.style.borderColor = '#555'; }, 500);
     }, 1000));
 
-    // Сохранение и перерисовка при клике в другое место
     element.addEventListener('blur', async () => {
         const card = element.closest('div[data-char-id]');
         if (!card) return;
 
         await saveCard(card);
 
-        // Перерисовка только для полей с базой предметов (чтобы включить плашку)
         if (element.classList.contains('inventory-input') || 
             element.classList.contains('ability-input') || 
             element.classList.contains('skill-input') || 
             element.classList.contains('equipment-input')) {
             
-            // Небольшая задержка, чтобы Firebase успела обновить данные перед загрузкой
             setTimeout(async () => {
                 await loadData();
             }, 150);
@@ -606,11 +617,15 @@ function createCardHTML(char, showMaster, canDelete) {
     inventory.forEach(item => {
         const name = typeof item === 'object' ? item.name : item;
         const count = typeof item === 'object' ? (item.count || 1) : 1;
+        // Достаем статус рюкзака (если нет, то пусто)
+        const backpackStatus = typeof item === 'object' ? (item.status || '') : '';
+        
         const itemInDB = globalItemsDB.find(i => i.name.toLowerCase() === (name || '').toLowerCase());
         const nameHtml = renderItemOrInput(name, itemInDB, 'inventory-input', 'Предмет...');
 
         inventoryHtml += `
             <div class="ability-row inventory-row">
+                <div class="status-cube backpack-cube" data-status="${escapeHtml(backpackStatus)}" title="Наличие рюкзака">${escapeHtml(backpackStatus)}</div>
                 ${nameHtml}
                 <input type="number" class="inventory-count mini-stat" value="${escapeHtml(count)}" placeholder="Кол-во">
             </div>
@@ -806,7 +821,10 @@ async function loadData() {
             }, 800));
         });
 
-        document.querySelectorAll('.status-cube').forEach(attachStatusCubeHandler);
+        document.querySelectorAll('.status-cube:not(.backpack-cube)').forEach(attachStatusCubeHandler);
+        
+        // Включаем клики по рюкзаку
+        document.querySelectorAll('.backpack-cube').forEach(attachBackpackCubeHandler);
 
         document.querySelectorAll('.btn-add-ability').forEach(btn => {
             btn.addEventListener('click', (e) => {
@@ -863,11 +881,13 @@ async function loadData() {
                 const newRow = document.createElement('div');
                 newRow.className = 'ability-row inventory-row';
                 newRow.innerHTML = `
+                    <div class="status-cube backpack-cube" data-status="" title="Наличие рюкзака"></div>
                     <input type="text" class="inventory-input ability-input" value="" placeholder="Предмет...">
                     <input type="number" class="inventory-count mini-stat" value="1" placeholder="Кол-во">
                 `;
                 container.appendChild(newRow);
                 counter.textContent = (currentCount + 1) + ' / 20';
+                attachBackpackCubeHandler(newRow.querySelector('.backpack-cube'));
                 newRow.querySelectorAll('input').forEach(attachFieldSaveHandler);
                 newRow.querySelector('.inventory-input').focus();
             });
