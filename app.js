@@ -228,7 +228,7 @@ style.innerHTML = `
 
     .wiki-editor-content img {
         max-width: 100% !important; height: auto; object-fit: contain;
-        border-radius: 6px; margin: 10px 0; display: block; border: 1px solid #444;
+        border-radius: 6px; margin: 5px; display: inline-block; vertical-align: middle; border: 1px solid #444;
     }
 `;
 document.head.appendChild(style);
@@ -448,7 +448,7 @@ if (wikiCurrentText) {
     }, 1000));
 }
 
-// ВСТАВКА КАРТИНКИ (с уменьшением до 150px и встраиванием в текст)
+// ВСТАВКА КАРТИНКИ (с уменьшением до 30px!)
 if (wikiImageInput) {
     wikiImageInput.onchange = (e) => {
         const file = e.target.files[0];
@@ -461,7 +461,7 @@ if (wikiImageInput) {
             const img = new Image();
             img.onload = async () => {
                 const canvas = document.createElement('canvas');
-                const MAX_WIDTH = 150; // Уменьшили до 150 пикселей, чтобы точно было маленьким
+                const MAX_WIDTH = 30; // <-- Уменьшили до 30 пикселей
                 const scale = Math.min(MAX_WIDTH / img.width, 1); 
                 
                 canvas.width = img.width * scale;
@@ -472,8 +472,8 @@ if (wikiImageInput) {
                 
                 const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
                 
-                // Жестко фиксируем размеры прямо в теге картинки
-                const imgHtml = `<img src="${compressedBase64}" width="${canvas.width}" height="${canvas.height}" style="width: ${canvas.width}px; max-width: 100%; height: auto; border-radius: 6px; margin: 5px; display: inline-block; vertical-align: middle;"><br>`;
+                // Жестко фиксируем размеры 30px прямо в теге
+                const imgHtml = `<img src="${compressedBase64}" width="${canvas.width}" height="${canvas.height}" style="width: ${canvas.width}px; max-width: 100%; height: auto; border-radius: 4px; margin: 3px; display: inline-block; vertical-align: middle;"><br>`;
                 
                 wikiCurrentText.focus();
                 
