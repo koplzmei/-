@@ -189,9 +189,18 @@ style.innerHTML = `
         box-shadow: 0 4px 15px rgba(0,0,0,0.9);
         display: none;
     }
-    .item-tag:hover::after {
-        display: block;
+    .item-tag:hover::after { display: block; }
+
+    /* Стили для Википедии (Заметок) */
+    .wiki-tab {
+        padding: 10px 15px; background: #1e1e24; color: #ccc; border: 1px solid #444;
+        border-radius: 6px; cursor: pointer; font-size: 16px; display: flex; justify-content: space-between;
+        align-items: center; transition: 0.2s; margin-bottom: 5px;
     }
+    .wiki-tab:hover { background: #2a2a35; color: #fff; }
+    .wiki-tab.active { background: #2e7d32; color: #fff; border-color: #4caf50; font-weight: bold; }
+    .wiki-tab .delete-tab-btn { color: #ff4d4d; background: none; border: none; font-size: 16px; cursor: pointer; display: none; }
+    .wiki-tab:hover .delete-tab-btn { display: block; }
 `;
 document.head.appendChild(style);
 
@@ -230,21 +239,50 @@ const modalHTML = `
     </div>
 
     <div class="modal-overlay" id="notes-modal" style="background: rgba(0,0,0,0.95); backdrop-filter: blur(10px); z-index: 2000;">
-        <div style="width: 90%; max-width: 1000px; height: 90vh; background: #1e1e24; border: 1px solid #444; border-radius: 12px; display: flex; flex-direction: column; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
+        <div style="width: 95%; max-width: 1200px; height: 90vh; background: #1e1e24; border: 1px solid #444; border-radius: 12px; display: flex; flex-direction: column; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
+            
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <h2 id="notes-title" style="color: #ffd700; margin: 0;">Общие заметки</h2>
+                <h2 style="color: #ffd700; margin: 0;">📚 Общая База Знаний</h2>
                 <button id="close-notes-btn" style="background: #8b0000; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px;">Выйти в меню</button>
             </div>
-            <p style="color: #aaa; margin-bottom: 10px; font-size: 14px;">Эти заметки видят все игроки. Изменения сохраняются автоматически.</p>
             
-            <textarea id="notes-content" placeholder="Пишите здесь общие заметки, лор, планы на игру..." style="flex: 1; width: 100%; background: #121216; color: #fff; border: 1px solid #555; border-radius: 8px; padding: 20px; font-size: 18px; outline: none; resize: none; font-family: inherit; margin-bottom: 20px;"></textarea>
-            
-            <div style="display: flex; gap: 20px;">
-                <label style="cursor: pointer; background: #333; color: #fff; padding: 10px 20px; border-radius: 6px; font-size: 16px; border: 1px solid #555; display: flex; align-items: center; gap: 10px;">
-                    📎 Прикрепить файл
-                    <input type="file" id="notes-file" style="display: none;">
-                </label>
-                <span id="notes-file-status" style="color: #4caf50; font-size: 16px; display: flex; align-items: center;"></span>
+            <div style="display: flex; gap: 20px; flex: 1; overflow: hidden;">
+                <!-- ЛЕВАЯ ПАНЕЛЬ: СПИСОК ТЕМ -->
+                <div style="width: 250px; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #444; padding-right: 20px;">
+                    <button id="create-wiki-tab" style="background: #6495ED; color: white; border: none; padding: 10px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px; margin-bottom: 10px;">+ Новая тема</button>
+                    <div id="wiki-tabs-list" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;"></div>
+                </div>
+
+                <!-- ПРАВАЯ ПАНЕЛЬ: РЕДАКТОР -->
+                <div style="flex: 1; display: flex; flex-direction: column; overflow: hidden;">
+                    <div id="wiki-empty-state" style="flex: 1; display: flex; justify-content: center; align-items: center; color: #888; font-size: 18px;">
+                        Выберите тему слева или создайте новую.
+                    </div>
+                    
+                    <div id="wiki-editor" style="flex: 1; display: none; flex-direction: column;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <input type="text" id="wiki-current-title" placeholder="Название темы..." style="width: 50%; background: #121216; color: #ffd700; border: 1px solid #555; padding: 10px; font-size: 20px; font-weight: bold; border-radius: 6px;">
+                            <span id="wiki-save-status" style="color: #4caf50; font-size: 14px;"></span>
+                        </div>
+                        
+                        <textarea id="wiki-current-text" placeholder="Пишите здесь свой текст, лор, инструкции..." style="flex: 1; width: 100%; background: #121216; color: #fff; border: 1px solid #555; border-radius: 8px; padding: 15px; font-size: 16px; outline: none; resize: none; font-family: inherit; margin-bottom: 15px;"></textarea>
+                        
+                        <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+                            <label style="cursor: pointer; background: #333; color: #fff; padding: 10px 20px; border-radius: 6px; font-size: 16px; border: 1px solid #555; display: flex; align-items: center; gap: 10px;">
+                                📎 Прикрепить файл (текст)
+                                <input type="file" id="wiki-file-input" style="display: none;">
+                            </label>
+                            
+                            <label style="cursor: pointer; background: #333; color: #fff; padding: 10px 20px; border-radius: 6px; font-size: 16px; border: 1px solid #555; display: flex; align-items: center; gap: 10px;">
+                                🖼️ Загрузить картинку
+                                <input type="file" id="wiki-image-input" accept="image/*" style="display: none;">
+                            </label>
+                        </div>
+
+                        <!-- Контейнер для картинок -->
+                        <div id="wiki-images-container" style="display: flex; gap: 10px; overflow-x: auto; margin-top: 15px; padding-bottom: 10px; min-height: 100px; border-top: 1px solid #444; padding-top: 15px;"></div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -260,32 +298,125 @@ const imagePreviewContainer = document.getElementById('image-preview-container')
 let currentEditingCharId = null;
 let currentImageBase64 = '';
 
-// --- МЕХАНИКА ОБЩИХ ЗАМЕТОК ---
+// --- МЕХАНИКА ОБЩЕЙ БАЗЫ ЗНАНИЙ (ВИКИ) ---
+let wikiData = {};
+let currentWikiKey = null;
+
 const openNotesBtn = document.getElementById('open-notes-btn');
 const closeNotesBtn = document.getElementById('close-notes-btn');
 const notesModal = document.getElementById('notes-modal');
-const notesContent = document.getElementById('notes-content');
-const notesFile = document.getElementById('notes-file');
-const notesFileStatus = document.getElementById('notes-file-status');
+const wikiTabsList = document.getElementById('wiki-tabs-list');
+const wikiEmptyState = document.getElementById('wiki-empty-state');
+const wikiEditor = document.getElementById('wiki-editor');
+const wikiCurrentTitle = document.getElementById('wiki-current-title');
+const wikiCurrentText = document.getElementById('wiki-current-text');
+const wikiSaveStatus = document.getElementById('wiki-save-status');
+const wikiImagesContainer = document.getElementById('wiki-images-container');
+const createWikiTabBtn = document.getElementById('create-wiki-tab');
+const wikiFileInput = document.getElementById('wiki-file-input');
+const wikiImageInput = document.getElementById('wiki-image-input');
 
-async function loadNotes() {
+async function loadWikiData() {
     try {
-        const res = await fetch(`${DB_URL}/notes.json`);
+        const res = await fetch(`${DB_URL}/wiki.json`);
         const data = await res.json();
-        if (data && data.text) {
-            notesContent.value = data.text;
-        } else {
-            notesContent.value = '';
-        }
+        wikiData = data || {};
+        renderWikiTabs();
+    } catch (e) {
+        console.error('Ошибка загрузки Вики', e);
+    }
+}
+
+function renderWikiTabs() {
+    wikiTabsList.innerHTML = '';
+    const keys = Object.keys(wikiData).sort((a,b) => wikiData[a].title.localeCompare(wikiData[b].title));
+    
+    keys.forEach(key => {
+        const item = wikiData[key];
+        const btn = document.createElement('div');
+        btn.className = `wiki-tab ${currentWikiKey === key ? 'active' : ''}`;
+        btn.innerHTML = `
+            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.title)}</span>
+            <button class="delete-tab-btn" onclick="deleteWikiTab(event, '${key}')">✖</button>
+        `;
+        btn.onclick = () => selectWikiTab(key);
+        wikiTabsList.appendChild(btn);
+    });
+}
+
+window.deleteWikiTab = async (e, key) => {
+    e.stopPropagation();
+    if (!confirm('Удалить эту тему?')) return;
+    
+    await fetch(`${DB_URL}/wiki/${key}.json`, { method: 'DELETE' });
+    delete wikiData[key];
+    if (currentWikiKey === key) {
+        currentWikiKey = null;
+        wikiEmptyState.style.display = 'flex';
+        wikiEditor.style.display = 'none';
+    }
+    renderWikiTabs();
+};
+
+function selectWikiTab(key) {
+    currentWikiKey = key;
+    renderWikiTabs();
+    
+    wikiEmptyState.style.display = 'none';
+    wikiEditor.style.display = 'flex';
+    
+    const item = wikiData[key];
+    wikiCurrentTitle.value = item.title || '';
+    wikiCurrentText.value = item.text || '';
+    wikiSaveStatus.textContent = '';
+    
+    renderWikiImages(item.images || []);
+}
+
+function renderWikiImages(images) {
+    wikiImagesContainer.innerHTML = '';
+    images.forEach((imgBase64, index) => {
+        const wrapper = document.createElement('div');
+        wrapper.style.cssText = 'position: relative; flex-shrink: 0;';
+        wrapper.innerHTML = `
+            <img src="${imgBase64}" style="height: 100px; border-radius: 6px; border: 1px solid #555; object-fit: cover;">
+            <button onclick="deleteWikiImage(${index})" style="position: absolute; top: -5px; right: -5px; background: #ff4d4d; color: white; border: none; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; cursor: pointer;">✖</button>
+        `;
+        wikiImagesContainer.appendChild(wrapper);
+    });
+}
+
+window.deleteWikiImage = async (index) => {
+    if (!currentWikiKey || !confirm('Удалить картинку?')) return;
+    const item = wikiData[currentWikiKey];
+    item.images.splice(index, 1);
+    await saveWikiData(currentWikiKey, item.title, item.text, item.images);
+};
+
+async function saveWikiData(key, title, text, images) {
+    wikiSaveStatus.textContent = 'Сохранение...';
+    try {
+        const payload = { title, text, images: images || [] };
+        await fetch(`${DB_URL}/wiki/${key}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        wikiData[key] = payload;
+        wikiSaveStatus.textContent = 'Сохранено!';
+        setTimeout(() => { wikiSaveStatus.textContent = ''; }, 2000);
+        renderWikiTabs();
     } catch(e) {
-        console.error('Ошибка загрузки заметок', e);
+        console.error('Ошибка сохранения', e);
+        wikiSaveStatus.textContent = 'Ошибка!';
+        wikiSaveStatus.style.color = '#ff4d4d';
     }
 }
 
 if (openNotesBtn) {
     openNotesBtn.addEventListener('click', () => {
         notesModal.classList.add('active');
-        loadNotes();
+        loadWikiData();
     });
 }
 
@@ -295,45 +426,65 @@ if (closeNotesBtn) {
     });
 }
 
-if (notesContent) {
-    notesContent.addEventListener('input', debounce(async () => {
-        try {
-            await fetch(`${DB_URL}/notes.json`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text: notesContent.value, updatedBy: currentUser, time: Date.now() })
-            });
-        } catch(e) {
-            console.error('Ошибка сохранения заметок', e);
-        }
+if (createWikiTabBtn) {
+    createWikiTabBtn.onclick = () => {
+        const title = prompt('Введите название новой темы (например: Как готовить):');
+        if (!title) return;
+        const key = Date.now().toString();
+        saveWikiData(key, title, '', []);
+        selectWikiTab(key);
+    };
+}
+
+if (wikiCurrentTitle) {
+    wikiCurrentTitle.addEventListener('input', debounce(() => {
+        if (!currentWikiKey) return;
+        const item = wikiData[currentWikiKey];
+        saveWikiData(currentWikiKey, wikiCurrentTitle.value, item.text, item.images);
     }, 1000));
 }
 
-if (notesFile) {
-    notesFile.addEventListener('change', (e) => {
+if (wikiCurrentText) {
+    wikiCurrentText.addEventListener('input', debounce(() => {
+        if (!currentWikiKey) return;
+        const item = wikiData[currentWikiKey];
+        saveWikiData(currentWikiKey, item.title, wikiCurrentText.value, item.images);
+    }, 1000));
+}
+
+if (wikiFileInput) {
+    wikiFileInput.onchange = (e) => {
         const file = e.target.files[0];
-        if (!file) return;
-        
-        notesFileStatus.textContent = 'Загрузка...';
+        if (!file || !currentWikiKey) return;
         
         const reader = new FileReader();
-        reader.onload = (event) => {
+        reader.onload = async (event) => {
             const text = event.target.result;
-            notesContent.value += '\n\n--- Файл: ' + file.name + ' ---\n' + text;
-            notesFileStatus.textContent = 'Файл добавлен! Сохраняется...';
-            
-            // Принудительно сохраняем
-            fetch(`${DB_URL}/notes.json`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text: notesContent.value, updatedBy: currentUser, time: Date.now() })
-            }).then(() => {
-                notesFileStatus.textContent = 'Сохранено!';
-                setTimeout(() => { notesFileStatus.textContent = ''; notesFile.value = ''; }, 2000);
-            });
+            wikiCurrentText.value += '\n\n--- Файл: ' + file.name + ' ---\n' + text;
+            const item = wikiData[currentWikiKey];
+            await saveWikiData(currentWikiKey, item.title, wikiCurrentText.value, item.images);
+            wikiFileInput.value = '';
         };
         reader.readAsText(file);
-    });
+    };
+}
+
+if (wikiImageInput) {
+    wikiImageInput.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file || !currentWikiKey) return;
+        
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+            const imgBase64 = event.target.result;
+            const item = wikiData[currentWikiKey];
+            const newImages = item.images ? [...item.images, imgBase64] : [imgBase64];
+            await saveWikiData(currentWikiKey, item.title, item.text, newImages);
+            renderWikiImages(newImages);
+            wikiImageInput.value = '';
+        };
+        reader.readAsDataURL(file);
+    };
 }
 // ------------------------------
 
