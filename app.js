@@ -209,7 +209,7 @@ style.innerHTML = `
         font-family: inherit; line-height: 1.5;
     }
     .wiki-editor-content img {
-        max-width: 400px; max-height: 300px; object-fit: contain;
+        max-width: 100% !important; height: auto; object-fit: contain;
         border-radius: 6px; margin: 10px 0; display: block; border: 1px solid #444;
     }
 `;
@@ -430,25 +430,43 @@ if (wikiCurrentText) {
     }, 1000));
 }
 
-// Вставка картинки прямо в текст
+// Вставка картинки прямо в текст (со сжатием)
 if (wikiImageInput) {
     wikiImageInput.onchange = (e) => {
         const file = e.target.files[0];
         if (!file || !currentWikiKey) return;
         
+        wikiSaveStatus.textContent = 'Обработка картинки...';
+        
         const reader = new FileReader();
-        reader.onload = async (event) => {
-            const imgBase64 = event.target.result;
-            
-            // Создаем тег img и вставляем в позицию курсора
-            const imgHtml = `<img src="${imgBase64}" alt="${file.name}"><br>`;
-            
-            // Вставка в contenteditable
-            document.execCommand('insertHTML', false, imgHtml);
-            
-            // Сохраняем
-            await saveWikiData(currentWikiKey, wikiCurrentTitle.value, wikiCurrentText.innerHTML);
-            wikiImageInput.value = '';
+        reader.onload = (event) => {
+            const img = new Image();
+            img.onload = async () => {
+                // Создаем холст для сжатия
+                const canvas = document.createElement('canvas');
+                const MAX_WIDTH = 400; // Ширина картинки в тексте
+                const scale = Math.min(MAX_WIDTH / img.width, 1); 
+                
+                canvas.width = img.width * scale;
+                canvas.height = img.height * scale;
+                
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                // Сжимаем в JPEG
+                const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                
+                // Вставляем с фиксированной шириной
+                const imgHtml = `<img src="${compressedBase64}" style="max-width: 100%; width: ${canvas.width}px; border-radius: 6px; margin: 10px 0; display: block;"><br>`;
+                
+                document.execCommand('insertHTML', false, imgHtml);
+                
+                await saveWikiData(currentWikiKey, wikiCurrentTitle.value, wikiCurrentText.innerHTML);
+                wikiSaveStatus.textContent = 'Картинка добавлена!';
+                setTimeout(() => { wikiSaveStatus.textContent = ''; }, 2000);
+                wikiImageInput.value = '';
+            };
+            img.src = event.target.result;
         };
         reader.readAsDataURL(file);
     };
