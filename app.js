@@ -202,12 +202,29 @@ style.innerHTML = `
     .wiki-tab .delete-tab-btn { color: #ff4d4d; background: none; border: none; font-size: 16px; cursor: pointer; display: none; }
     .wiki-tab:hover .delete-tab-btn { display: block; }
 
-    /* Стили для редактора с картинками */
+    /* Стили для редактора с картинками и кастомным ползунком */
     .wiki-editor-content {
         flex: 1; width: 100%; background: #121216; color: #fff; border: 1px solid #555;
-        border-radius: 8px; padding: 15px; font-size: 16px; outline: none; overflow-y: auto;
-        font-family: inherit; line-height: 1.5;
+        border-radius: 8px; padding: 15px; font-size: 16px; outline: none; 
+        overflow-y: auto; font-family: inherit; line-height: 1.5;
+        max-height: 50vh; /* Ограничиваем высоту для ползунка */
     }
+    
+    .wiki-editor-content::-webkit-scrollbar {
+        width: 10px;
+    }
+    .wiki-editor-content::-webkit-scrollbar-track {
+        background: #1e1e24; 
+        border-radius: 4px;
+    }
+    .wiki-editor-content::-webkit-scrollbar-thumb {
+        background: #555; 
+        border-radius: 4px;
+    }
+    .wiki-editor-content::-webkit-scrollbar-thumb:hover {
+        background: #777; 
+    }
+
     .wiki-editor-content img {
         max-width: 100% !important; height: auto; object-fit: contain;
         border-radius: 6px; margin: 10px 0; display: block; border: 1px solid #444;
@@ -274,7 +291,6 @@ const modalHTML = `
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                             <input type="text" id="wiki-current-title" placeholder="Название темы..." style="width: 50%; background: #121216; color: #ffd700; border: 1px solid #555; padding: 10px; font-size: 20px; font-weight: bold; border-radius: 6px;">
                             <span id="wiki-save-status" style="color: #4caf50; font-size: 14px;"></span>
-                            <button id="wiki-force-save-btn" style="background: #4caf50; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; display: none;">Сохранить</button>
                         </div>
                         
                         <!-- contenteditable div для вставки картинок прямо в текст -->
@@ -318,7 +334,6 @@ const wikiCurrentText = document.getElementById('wiki-current-text');
 const wikiSaveStatus = document.getElementById('wiki-save-status');
 const createWikiTabBtn = document.getElementById('create-wiki-tab');
 const wikiImageInput = document.getElementById('wiki-image-input');
-const wikiForceSaveBtn = document.getElementById('wiki-force-save-btn');
 
 async function loadWikiData() {
     try {
@@ -432,7 +447,7 @@ if (wikiCurrentText) {
     }, 1000));
 }
 
-// ВСТАВКА КАРТИНКИ (Надежный метод через Range)
+// ВСТАВКА КАРТИНКИ (с уменьшением до 200px)
 if (wikiImageInput) {
     wikiImageInput.onchange = (e) => {
         const file = e.target.files[0];
@@ -445,7 +460,7 @@ if (wikiImageInput) {
             const img = new Image();
             img.onload = async () => {
                 const canvas = document.createElement('canvas');
-                const MAX_WIDTH = 400; 
+                const MAX_WIDTH = 200; // Уменьшили до 200 пикселей
                 const scale = Math.min(MAX_WIDTH / img.width, 1); 
                 
                 canvas.width = img.width * scale;
@@ -455,9 +470,8 @@ if (wikiImageInput) {
                 ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
                 
                 const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
-                const imgHtml = `<img src="${compressedBase64}" style="width: ${canvas.width}px; border-radius: 6px; margin: 10px 0; display: block;"><br>`;
+                const imgHtml = `<img src="${compressedBase64}" style="max-width: 100%; height: auto; width: ${canvas.width}px; border-radius: 6px; margin: 10px 0; display: inline-block; vertical-align: middle;"><br>`;
                 
-                // Вставляем картинку ТУДА, ГДЕ КУРСОР
                 wikiCurrentText.focus();
                 
                 const sel = window.getSelection();
@@ -465,11 +479,9 @@ if (wikiImageInput) {
                     const range = sel.getRangeAt(0);
                     range.deleteContents();
                     
-                    // Создаем временный div, чтобы распарсить HTML
                     const tempDiv = document.createElement('div');
                     tempDiv.innerHTML = imgHtml;
                     
-                    // Вставляем узлы
                     const frag = document.createDocumentFragment();
                     let node, lastNode;
                     while ((node = tempDiv.firstChild)) {
@@ -477,7 +489,6 @@ if (wikiImageInput) {
                     }
                     range.insertNode(frag);
                     
-                    // Ставим курсор после вставки
                     if (lastNode) {
                         range = range.cloneRange();
                         range.setStartAfter(lastNode);
@@ -486,7 +497,6 @@ if (wikiImageInput) {
                         sel.addRange(range);
                     }
                 } else {
-                    // Если курсора нет, просто добавляем в конец
                     wikiCurrentText.innerHTML += imgHtml;
                 }
                 
@@ -498,14 +508,6 @@ if (wikiImageInput) {
             img.src = event.target.result;
         };
         reader.readAsDataURL(file);
-    };
-}
-
-// Принудительное сохранение
-if (wikiForceSaveBtn) {
-    wikiForceSaveBtn.onclick = async () => {
-        if (!currentWikiKey) return;
-        await saveWikiData(currentWikiKey, wikiCurrentTitle.value, wikiCurrentText.innerHTML);
     };
 }
 // ------------------------------
