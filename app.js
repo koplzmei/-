@@ -274,9 +274,10 @@ const modalHTML = `
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                             <input type="text" id="wiki-current-title" placeholder="Название темы..." style="width: 50%; background: #121216; color: #ffd700; border: 1px solid #555; padding: 10px; font-size: 20px; font-weight: bold; border-radius: 6px;">
                             <span id="wiki-save-status" style="color: #4caf50; font-size: 14px;"></span>
+                            <button id="wiki-force-save-btn" style="background: #4caf50; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; display: none;">Сохранить</button>
                         </div>
                         
-                        <!-- Изменено: contenteditable div для вставки картинок прямо в текст -->
+                        <!-- contenteditable div для вставки картинок прямо в текст -->
                         <div id="wiki-current-text" class="wiki-editor-content" contenteditable="true" data-placeholder="Пишите здесь свой текст, лор, инструкции..."></div>
                         
                         <div style="display: flex; gap: 15px; align-items: center; margin-top: 15px;">
@@ -317,6 +318,7 @@ const wikiCurrentText = document.getElementById('wiki-current-text');
 const wikiSaveStatus = document.getElementById('wiki-save-status');
 const createWikiTabBtn = document.getElementById('create-wiki-tab');
 const wikiImageInput = document.getElementById('wiki-image-input');
+const wikiForceSaveBtn = document.getElementById('wiki-force-save-btn');
 
 async function loadWikiData() {
     try {
@@ -430,7 +432,7 @@ if (wikiCurrentText) {
     }, 1000));
 }
 
-// Вставка картинки прямо в текст (со сжатием)
+// ВСТАВКА КАРТИНКИ (Надежный метод через Range)
 if (wikiImageInput) {
     wikiImageInput.onchange = (e) => {
         const file = e.target.files[0];
@@ -442,9 +444,8 @@ if (wikiImageInput) {
         reader.onload = (event) => {
             const img = new Image();
             img.onload = async () => {
-                // Создаем холст для сжатия
                 const canvas = document.createElement('canvas');
-                const MAX_WIDTH = 400; // Ширина картинки в тексте
+                const MAX_WIDTH = 400; 
                 const scale = Math.min(MAX_WIDTH / img.width, 1); 
                 
                 canvas.width = img.width * scale;
@@ -453,13 +454,41 @@ if (wikiImageInput) {
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
                 
-                // Сжимаем в JPEG
                 const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                const imgHtml = `<img src="${compressedBase64}" style="width: ${canvas.width}px; border-radius: 6px; margin: 10px 0; display: block;"><br>`;
                 
-                // Вставляем с фиксированной шириной
-                const imgHtml = `<img src="${compressedBase64}" style="max-width: 100%; width: ${canvas.width}px; border-radius: 6px; margin: 10px 0; display: block;"><br>`;
+                // Вставляем картинку ТУДА, ГДЕ КУРСОР
+                wikiCurrentText.focus();
                 
-                document.execCommand('insertHTML', false, imgHtml);
+                const sel = window.getSelection();
+                if (sel.rangeCount) {
+                    const range = sel.getRangeAt(0);
+                    range.deleteContents();
+                    
+                    // Создаем временный div, чтобы распарсить HTML
+                    const tempDiv = document.createElement('div');
+                    tempDiv.innerHTML = imgHtml;
+                    
+                    // Вставляем узлы
+                    const frag = document.createDocumentFragment();
+                    let node, lastNode;
+                    while ((node = tempDiv.firstChild)) {
+                        lastNode = frag.appendChild(node);
+                    }
+                    range.insertNode(frag);
+                    
+                    // Ставим курсор после вставки
+                    if (lastNode) {
+                        range = range.cloneRange();
+                        range.setStartAfter(lastNode);
+                        range.collapse(true);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    }
+                } else {
+                    // Если курсора нет, просто добавляем в конец
+                    wikiCurrentText.innerHTML += imgHtml;
+                }
                 
                 await saveWikiData(currentWikiKey, wikiCurrentTitle.value, wikiCurrentText.innerHTML);
                 wikiSaveStatus.textContent = 'Картинка добавлена!';
@@ -469,6 +498,14 @@ if (wikiImageInput) {
             img.src = event.target.result;
         };
         reader.readAsDataURL(file);
+    };
+}
+
+// Принудительное сохранение
+if (wikiForceSaveBtn) {
+    wikiForceSaveBtn.onclick = async () => {
+        if (!currentWikiKey) return;
+        await saveWikiData(currentWikiKey, wikiCurrentTitle.value, wikiCurrentText.innerHTML);
     };
 }
 // ------------------------------
