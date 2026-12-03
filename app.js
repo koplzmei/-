@@ -208,6 +208,7 @@ style.innerHTML = `
         border-radius: 8px; padding: 15px; font-size: 16px; outline: none; 
         overflow-y: auto; font-family: inherit; line-height: 1.5;
         max-height: 50vh; /* Ограничиваем высоту для ползунка */
+        min-height: 150px;
     }
     
     .wiki-editor-content::-webkit-scrollbar {
@@ -287,7 +288,7 @@ const modalHTML = `
                         Выберите тему слева или создайте новую.
                     </div>
                     
-                    <div id="wiki-editor" style="flex: 1; display: none; flex-direction: column;">
+                    <div id="wiki-editor" style="flex: 1; display: none; flex-direction: column; height: 100%;">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                             <input type="text" id="wiki-current-title" placeholder="Название темы..." style="width: 50%; background: #121216; color: #ffd700; border: 1px solid #555; padding: 10px; font-size: 20px; font-weight: bold; border-radius: 6px;">
                             <span id="wiki-save-status" style="color: #4caf50; font-size: 14px;"></span>
@@ -296,7 +297,7 @@ const modalHTML = `
                         <!-- contenteditable div для вставки картинок прямо в текст -->
                         <div id="wiki-current-text" class="wiki-editor-content" contenteditable="true" data-placeholder="Пишите здесь свой текст, лор, инструкции..."></div>
                         
-                        <div style="display: flex; gap: 15px; align-items: center; margin-top: 15px;">
+                        <div style="display: flex; gap: 15px; align-items: center; margin-top: 15px; flex-shrink: 0;">
                             <label style="cursor: pointer; background: #333; color: #fff; padding: 10px 20px; border-radius: 6px; font-size: 16px; border: 1px solid #555; display: flex; align-items: center; gap: 10px;">
                                 🖼️ Вставить картинку в текст
                                 <input type="file" id="wiki-image-input" accept="image/*" style="display: none;">
@@ -447,7 +448,7 @@ if (wikiCurrentText) {
     }, 1000));
 }
 
-// ВСТАВКА КАРТИНКИ (с уменьшением до 200px)
+// ВСТАВКА КАРТИНКИ (с уменьшением до 150px и встраиванием в текст)
 if (wikiImageInput) {
     wikiImageInput.onchange = (e) => {
         const file = e.target.files[0];
@@ -460,7 +461,7 @@ if (wikiImageInput) {
             const img = new Image();
             img.onload = async () => {
                 const canvas = document.createElement('canvas');
-                const MAX_WIDTH = 200; // Уменьшили до 200 пикселей
+                const MAX_WIDTH = 150; // Уменьшили до 150 пикселей, чтобы точно было маленьким
                 const scale = Math.min(MAX_WIDTH / img.width, 1); 
                 
                 canvas.width = img.width * scale;
@@ -470,7 +471,9 @@ if (wikiImageInput) {
                 ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
                 
                 const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
-                const imgHtml = `<img src="${compressedBase64}" style="max-width: 100%; height: auto; width: ${canvas.width}px; border-radius: 6px; margin: 10px 0; display: inline-block; vertical-align: middle;"><br>`;
+                
+                // Жестко фиксируем размеры прямо в теге картинки
+                const imgHtml = `<img src="${compressedBase64}" width="${canvas.width}" height="${canvas.height}" style="width: ${canvas.width}px; max-width: 100%; height: auto; border-radius: 6px; margin: 5px; display: inline-block; vertical-align: middle;"><br>`;
                 
                 wikiCurrentText.focus();
                 
