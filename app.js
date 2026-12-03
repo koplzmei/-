@@ -49,6 +49,56 @@ logoutBtn.addEventListener('click', () => {
     window.location.href = 'index.html';
 });
 
+// --- МЕХАНИКА ЗАМЕТОК ---
+let currentNotesId = null;
+
+const openNotesBtn = document.getElementById('open-notes-btn');
+if (openNotesBtn) {
+    openNotesBtn.addEventListener('click', () => {
+        currentNotesId = currentUser;
+        const modal = document.getElementById('notes-modal');
+        const content = document.getElementById('notes-content');
+        const title = document.getElementById('notes-title');
+        const fileStatus = document.getElementById('notes-file-status');
+
+        title.textContent = 'Заметки игрока: ' + currentUser;
+        content.value = localStorage.getItem('notes_' + currentUser) || '';
+        fileStatus.textContent = ''; 
+        
+        modal.classList.add('active');
+        content.focus();
+    });
+}
+
+document.getElementById('close-notes-btn')?.addEventListener('click', () => {
+    document.getElementById('notes-modal').classList.remove('active');
+});
+
+document.getElementById('notes-content')?.addEventListener('input', debounce((e) => {
+    if (!currentNotesId) return;
+    localStorage.setItem('notes_' + currentNotesId, e.target.value);
+}, 500));
+
+document.getElementById('notes-file')?.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const status = document.getElementById('notes-file-status');
+    status.textContent = 'Файл выбран: ' + file.name;
+    
+    const reader = new FileReader();
+    reader.onload = (event) => {
+        const content = event.target.result;
+        const textarea = document.getElementById('notes-content');
+        textarea.value += '\n\n--- Содержимое файла ' + file.name + ' ---\n' + content;
+        localStorage.setItem('notes_' + currentUser, textarea.value);
+        status.textContent = 'Файл прикреплен!';
+        setTimeout(() => { status.textContent = ''; }, 2000);
+    };
+    reader.readAsText(file);
+});
+// -------------------------
+
 const style = document.createElement('style');
 style.innerHTML = `
     input[type=number]::-webkit-inner-spin-button, 
@@ -228,6 +278,25 @@ const modalHTML = `
             </div>
         </div>
     </div>
+
+    <div class="modal-overlay" id="notes-modal" style="background: rgba(0,0,0,0.95); backdrop-filter: blur(10px); z-index: 2000;">
+        <div style="width: 90%; max-width: 1000px; height: 90vh; background: #1e1e24; border: 1px solid #444; border-radius: 12px; display: flex; flex-direction: column; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 id="notes-title" style="color: #ffd700; margin: 0;">Заметки</h2>
+                <button id="close-notes-btn" style="background: #8b0000; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px;">Выйти в меню</button>
+            </div>
+            
+            <textarea id="notes-content" placeholder="Пишите здесь свои заметки, лор, планы на игру..." style="flex: 1; width: 100%; background: #121216; color: #fff; border: 1px solid #555; border-radius: 8px; padding: 20px; font-size: 18px; outline: none; resize: none; font-family: inherit; margin-bottom: 20px;"></textarea>
+            
+            <div style="display: flex; gap: 20px;">
+                <label style="cursor: pointer; background: #333; color: #fff; padding: 10px 20px; border-radius: 6px; font-size: 16px; border: 1px solid #555; display: flex; align-items: center; gap: 10px;">
+                    📎 Прикрепить файл (будет ссылка)
+                    <input type="file" id="notes-file" style="display: none;">
+                </label>
+                <span id="notes-file-status" style="color: #4caf50; font-size: 16px; display: flex; align-items: center;"></span>
+            </div>
+        </div>
+    </div>
 `;
 document.body.insertAdjacentHTML('beforeend', modalHTML);
 
@@ -281,7 +350,6 @@ function collectCardData(card) {
         const count = row.querySelector('.inventory-count');
         if (inp) {
             const name = inp.classList.contains('item-tag') ? inp.getAttribute('data-name') : inp.value.trim();
-            // Сохраняем статус рюкзака
             const backpackStatus = row.querySelector('.status-cube')?.getAttribute('data-status') || '';
             inventory.push({ name: name, count: count ? count.value : 1, status: backpackStatus });
         }
@@ -504,7 +572,6 @@ function attachStatusCubeHandler(cube) {
     });
 }
 
-// --- НОВАЯ МЕХАНИКА РЮКЗАКА ---
 const backpackStatuses = ['', '🎒'];
 
 function attachBackpackCubeHandler(cube) {
@@ -518,7 +585,6 @@ function attachBackpackCubeHandler(cube) {
         if (card) await saveCard(card);
     });
 }
-// ------------------------------
 
 function attachFieldSaveHandler(element) {
     element.addEventListener('keydown', (e) => {
@@ -617,7 +683,6 @@ function createCardHTML(char, showMaster, canDelete) {
     inventory.forEach(item => {
         const name = typeof item === 'object' ? item.name : item;
         const count = typeof item === 'object' ? (item.count || 1) : 1;
-        // Достаем статус рюкзака (если нет, то пусто)
         const backpackStatus = typeof item === 'object' ? (item.status || '') : '';
         
         const itemInDB = globalItemsDB.find(i => i.name.toLowerCase() === (name || '').toLowerCase());
@@ -822,8 +887,6 @@ async function loadData() {
         });
 
         document.querySelectorAll('.status-cube:not(.backpack-cube)').forEach(attachStatusCubeHandler);
-        
-        // Включаем клики по рюкзаку
         document.querySelectorAll('.backpack-cube').forEach(attachBackpackCubeHandler);
 
         document.querySelectorAll('.btn-add-ability').forEach(btn => {
